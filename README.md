@@ -4,6 +4,8 @@
 
 ## app.py => data source public/data/data.json
 
+### data.json 由 ./data/轉換
+
 ## 將 app.py 部署至 Netlify 網頁
 
 Netlify 以靜態站部署此查詢工具。更新 `public/data/drugs.json` 後，先產生靜態檔案：

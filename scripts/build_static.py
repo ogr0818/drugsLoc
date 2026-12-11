@@ -88,20 +88,13 @@ def render_index() -> str:
 
 
 def render_app_js() -> str:
-    return """const validLocations = new Set([
-  ...Array.from({ length: 8 }, (_, col) =>
-    Array.from({ length: 6 }, (_, row) => `${col + 1}-${row + 1}`)
-  ).flat(),
-  "層架",
-  "小庫8-4",
-]);
-
-const form = document.querySelector("#query-form");
+    return """const form = document.querySelector("#query-form");
 const input = document.querySelector(".code-input");
 const statusBox = document.querySelector("#status-box");
 const locationNodes = document.querySelectorAll("[data-location]");
 
 let drugsById = new Map();
+let dataLoaded = false;
 
 function setStatus(kind, text) {
   statusBox.className = `status-box ${kind}`;
@@ -123,6 +116,8 @@ function normalizeCode(value) {
 }
 
 function search(code) {
+  if (!dataLoaded) return;
+
   const normalized = normalizeCode(code);
   input.value = normalized;
   clearActiveLocation();
@@ -143,8 +138,9 @@ function search(code) {
     return;
   }
 
-  setStatus("success", `商品名： ${result.drug_name} ｜ 儲位： ${result.location}`);
-  setActiveLocation(result.location);
+  const location = result.location.trim() || "未設定儲位";
+  setStatus("success", `商品名： ${result.drug_name} ｜ 儲位： ${location}`);
+  setActiveLocation(location);
 }
 
 async function init() {
@@ -153,15 +149,19 @@ async function init() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const drugs = await response.json();
 
-    const invalid = drugs.find(
-      (drug) => !drug.id || !drug.drug_name || !drug.location || !validLocations.has(drug.location)
+    // 儲位可能是「無儲位」、空白或地圖外的位置，仍應允許查詢。
+    const valid = Array.isArray(drugs) && drugs.length > 0 && drugs.every(
+      (drug) => drug && typeof drug.id === "string" && drug.id.trim() &&
+        typeof drug.drug_name === "string" && drug.drug_name.trim() &&
+        typeof drug.location === "string"
     );
-    if (invalid) {
+    if (!valid) {
       setStatus("error", "資料異常，請檢查藥品基本資料檔。");
       return;
     }
 
-    drugsById = new Map(drugs.map((drug) => [drug.id, drug]));
+    drugsById = new Map(drugs.map((drug) => [normalizeCode(drug.id), drug]));
+    dataLoaded = true;
     const params = new URLSearchParams(window.location.search);
     search(params.get("code") || "");
   } catch (error) {
